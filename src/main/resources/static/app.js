@@ -1,4 +1,4 @@
-const API='/api';let meta,cache={},view='dashboard',role='DG',toastTimer;
+const API='api';let meta,cache={},view='dashboard',role='DG',toastTimer;
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,options={}){const r=await fetch(API+path,{headers:{'Content-Type':'application/json',...(options.headers||{})},...options});if(!r.ok){let m='Request failed';try{m=(await r.json()).message||m}catch{}throw Error(m)}return r.status===204?null:r.json()}
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2600)}

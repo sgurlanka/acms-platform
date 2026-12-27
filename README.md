@@ -12,7 +12,7 @@ Requires Java 21 and Maven. From `backend/`:
 mvn spring-boot:run
 ```
 
-Open `http://localhost:8080`. The application keeps demo records in memory; restarting it resets case changes and audit
+Open `http://localhost:8080/acms`. The application keeps demo records in memory; restarting it resets case changes and audit
 activity. No external database, LLM, identity provider or government service is contacted.
 
 ## Screens and API coverage

@@ -26,6 +26,8 @@ spring:
         initialize-schema: true
 server:
   port: ${PORT:8080}
+  servlet:
+    context-path: /acms
 management:
   endpoints:
     web:
