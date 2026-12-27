@@ -34,6 +34,56 @@ activity. No external database, LLM, identity provider or government service is 
 | 13 Training and support                | Training plan and handover checklist                            | `GET /api/training`                                |
 | 14 Deliverables                        | Handover checklist and source project                           | `GET /api/training`                                |
 
+## Login and authorization
+
+The browser opens on a username/password sign-in page. Passwords are checked against BCrypt hashes in `iam.users.password_hash`. A successful login creates a random opaque session token; only its SHA-256 hash is stored in PostgreSQL. The raw token is returned only as an HttpOnly, SameSite=Strict cookie. Sessions expire after the configured duration and logout revokes the session row.
+
+Every `/api/**` route except health, login, and logout requires a valid session. Permissions come from the session role through `iam.user_roles`, `iam.roles`, `iam.role_permissions`, and `iam.permissions`. Case lists, dashboards, workflow records, documents, AI retrieval, and case changes are restricted to the user's active `iam.user_jurisdictions`. DG receives bureau-wide case scope. Inspector / IO is additionally limited to cases with an active assignment to that user. Chroma search applies a server-built case-number filter from that same authorization scope before retrieval.
+
+### RFP role matrix
+
+| Role | Scope | Main permissions |
+|---|---|---|
+| DG | Bureau-wide | Dashboard, case/workflow/document read, semantic search, AI drafts and analytics, reports, user read, audit read |
+| SP | Granted range and descendants | Dashboard, case create/update/read, workflow transitions, document search/drafts, analytics and reports |
+| DSP | Granted district/unit and descendants | Dashboard, case create/update/read, workflow transitions, document search/drafts, analytics and reports |
+| Inspector / IO | Assigned cases in granted unit | Case registration/update, workflow transitions, document search/drafts, reports; cannot reassign a case to another officer |
+| Administrator | Platform administration, no automatic case access | User/role visibility and management permission, audit view, agent management/run, migration validation, document reindex |
+
+### Tables
+
+The base schema already includes these authentication and authorization tables:
+
+| Table | Purpose |
+|---|---|
+| `iam.users` | Account identity, active flag, home unit, last login, and BCrypt `password_hash` |
+| `iam.roles` | Named roles such as DG, SP, DSP, Inspector / IO, and Administrator |
+| `iam.permissions` | Permission codes bound to resources/actions |
+| `iam.user_roles` | User-to-role grants, validity period, and granting officer |
+| `iam.role_permissions` | Role-to-permission grant matrix |
+| `iam.user_jurisdictions` | Unit-only or descendant-unit data scope |
+| `iam.auth_events` | Successful/failed sign-ins and provider history; also used for sign-in throttling |
+| `audit.events` | User-attributed case and AI activity audit entries |
+
+## Dynamic API behavior
+
+- `GET /api/meta` loads active case types, stages, units, users, and departments from PostgreSQL.
+- `GET /api/cases`, `GET /api/cases/{caseNo}`, and `GET /api/dashboard` query live case, assignment, reference, and lifecycle tables.
+- `POST /api/cases` inserts a case and links a known complaint, assignment, current workflow stage, workflow event, and audit event. `PATCH /api/cases/{caseNo}` updates case fields and assignments.
+- `POST /api/cases/{caseNo}/stage` updates the case, closes the previous active stage, records the new stage and event, and records an audit event. Judgement closes the case.
+- `GET /api/documents` reads document/version/chunk metadata from PostgreSQL.
+- `POST /api/ai/reindex` embeds existing non-empty `docs.text_chunks` with the configured Ollama embedding model and writes them to Chroma.
+- `POST /api/ai/search` retrieves passages from Chroma and sends only those passages plus the question to the configured Ollama chat model. The response includes source metadata from retrieved chunks.
+- `POST /api/ai/analytics` computes aggregates from PostgreSQL first, then asks Ollama to explain only those results.
+- `POST /api/ai/draft` builds a review-required draft from one PostgreSQL case record using Ollama.
+- Agent configuration and interactions, report runs, migration previews, login events, and audit views now use their corresponding PostgreSQL tables.
+
+## Data and local service notes
+
+The supplied mock SQL deliberately inserts synthetic generic records, including placeholder `DEMO_*` case types, before the six named ACMS case types. The UI lists the six named categories for new registrations and displays the actual joined category value for existing database rows. If the seed script has not been run after the schema, run it before starting the application.
+
+The provided AI YAML has PostgreSQL commented out, so this app enables JDBC with `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`. It retains the AI service's Ollama models and Chroma port/collection. Keep all services on loopback for local development.
+
 ## Demo boundaries
 
 This is a reviewable functional POC, not a production ACMS. It demonstrates navigation, synthetic data, case
